@@ -2,11 +2,15 @@
 # ingest.py — baixa chamados do NYC 311 da API pública da prefeitura de NY.
 #
 # Como rodar (sempre a partir da pasta do projeto):
-#     uv run python -m nyc311_data_platform.ingest
+#     uv run python -m nyc311_data_platform.ingest --month 2026-11
 #
 # Estamos construindo este arquivo em blocos:
 #   BLOCO 1: provar que conseguimos conversar com a API e trazer 5 linhas.
 #   BLOCO 2: filtrar só os chamados de um mês (ex.: novembro/2026).
+#   BLOCO 3: escolher o mês no comando (--month) e buscar TODAS as linhas,
+#            página por página.
+#   BLOCO 4: salvar cada página, sem alterar nada, num arquivo JSON em
+#            data/raw/  (a camada "raw": o dado exatamente como veio).
 # =============================================================================
 
 
@@ -16,9 +20,24 @@
 # É como adicionar uma referência a uma biblioteca antes de usá-la.
 # -----------------------------------------------------------------------------
 
+# argparse: lê os parâmetros digitados no comando (ex.: --month 2026-11).
+# Vem com o Python (biblioteca padrão), nada a instalar.
+import argparse
+
+# json: converte objetos Python de volta para texto JSON, para salvar em arquivo.
+import json
+
+# shutil: operações com pastas e arquivos ("shell utilities").
+# Vamos usar para APAGAR uma pasta inteira (como um "rm -r").
+import shutil
+
 # date: tipo de DATA que já vem com o Python (biblioteca padrão, nada a instalar).
 # "from datetime import date" = do módulo datetime, traga só o "date".
 from datetime import date
+
+# Path: representa um CAMINHO de pasta/arquivo e sabe criar, testar e gravar.
+# Com ele, "pasta / 'arquivo.json'" monta o caminho com a barra certa.
+from pathlib import Path
 
 # requests: a biblioteca que faz chamadas web (o "curl" do Python).
 # Instalamos com "uv add requests".
@@ -35,9 +54,16 @@ import requests
 # Endereço da base 311 (id "erm2-nwe9") — o mesmo que você usou no curl.
 API_URL = "https://data.cityofnewyork.us/resource/erm2-nwe9.json"
 
-# Mês que queremos baixar, no formato "AAAA-MM".
-# (Por enquanto fixo aqui; num bloco futuro vamos passá-lo pelo comando.)
-MONTH = "2026-11"
+# Quantas linhas pedir por página. 50 mil é o máximo recomendado pela API
+# para uma página só. O "_" é só para facilitar a leitura: 50_000 = 50000.
+PAGE_SIZE = 50_000
+
+# (A constante MONTH saiu daqui: agora o mês vem do comando, via --month.)
+
+# Pasta da camada RAW. É um caminho RELATIVO: parte da pasta onde você roda
+# o comando (a raiz do projeto). O .gitignore já impede que "data/" vá
+# para o GitHub.
+RAW_DIR = Path("data/raw/nyc311")
 
 
 # -----------------------------------------------------------------------------
@@ -73,6 +99,47 @@ def month_range(month: str) -> tuple[str, str]:
 
 
 # -----------------------------------------------------------------------------
+# FUNÇÃO fetch_page  (NOVA no bloco 3)
+# Busca UMA página: no máximo PAGE_SIZE linhas, a partir da posição "offset".
+#
+# Paginação é como ler um livro grande: página 0 = linhas 0 a 49.999,
+# página 1 = linhas 50.000 a 99.999, e assim por diante.
+# Em SQL seria:   ... ORDER BY unique_key LIMIT 50000 OFFSET 50000
+#
+# "-> list[dict]" diz que a função devolve uma LISTA de DICIONÁRIOS
+# (uma lista de chamados, cada chamado com seus campos).
+# -----------------------------------------------------------------------------
+def fetch_page(start: str, end: str, offset: int) -> list[dict]:
+    params = {
+        # $where = o WHERE da consulta. As aspas simples em volta das datas
+        # são exigidas pela API, igual a uma data literal em SQL.
+        "$where": f"created_date >= '{start}' AND created_date < '{end}'",
+        # MUITO IMPORTANTE para paginar: uma ordem ESTÁVEL e ÚNICA.
+        # Sem ORDER BY, o banco pode devolver as linhas em ordem diferente a
+        # cada chamada, e aí uma linha poderia aparecer em duas páginas (ou
+        # em nenhuma). unique_key é a chave primária: nunca se repete.
+        "$order": "unique_key",
+        "$limit": PAGE_SIZE,  # tamanho da página
+        "$offset": offset,  # quantas linhas pular antes de começar
+    }
+
+    # Faz a chamada HTTP GET (o mesmo tipo de pedido que um navegador faz).
+    # timeout=120: se a API não responder em 2 minutos, desiste com erro,
+    # em vez de ficar travado para sempre. (Páginas grandes demoram mais.)
+    response = requests.get(API_URL, params=params, timeout=120)
+
+    # Se a API devolveu erro (ex.: 404 não encontrado, 500 erro no servidor),
+    # esta linha interrompe o script e mostra o erro. Sem ela, o script
+    # seguiria em frente com uma resposta inválida, sem você perceber.
+    response.raise_for_status()
+
+    # .json() converte o texto JSON da resposta em objetos Python:
+    # a lista [ ] vira uma "list" e cada registro { } vira um "dict".
+    # "return" devolve esse resultado para quem chamou a função.
+    return response.json()
+
+
+# -----------------------------------------------------------------------------
 # FUNÇÃO main
 # "def" cria uma FUNÇÃO: um bloco de código com nome, que roda quando chamado.
 # Por convenção, "main" é a função principal, o ponto de partida do script.
@@ -83,56 +150,78 @@ def month_range(month: str) -> tuple[str, str]:
 # "-> None" é só uma anotação dizendo "esta função não devolve nada".
 # -----------------------------------------------------------------------------
 def main() -> None:
-    # Chama a função acima e guarda o par de datas em start e end.
-    start, end = month_range(MONTH)
+    # --- 1. Ler o mês digitado no comando --------------------------------
+    # O ArgumentParser é o "leitor de parâmetros". Declaramos que existe um
+    # parâmetro --month, obrigatório. Bônus: ele cria um --help sozinho.
+    #   uv run python -m nyc311_data_platform.ingest --help
+    parser = argparse.ArgumentParser(description="Baixa um mês do NYC 311.")
+    parser.add_argument("--month", required=True, help="Mês no formato AAAA-MM")
+    args = parser.parse_args()  # lê o que foi digitado
+    # A partir daqui, args.month tem o texto digitado, ex.: "2026-11".
+
+    start, end = month_range(args.month)
     print(f"Período: de {start} até antes de {end}")
 
-    # params: os parâmetros da consulta, num DICIONÁRIO.
-    # Dicionário = pares "chave": valor entre chaves { }. Parecido com um JSON.
-    # O requests transforma isso em "?$limit=5&$where=..." na URL,
-    # exatamente como o --data-urlencode fazia no curl.
-    params = {
-        # $where = o WHERE da consulta. As aspas simples em volta das datas
-        # são exigidas pela API, igual a uma data literal em SQL.
-        "$where": f"created_date >= '{start}' AND created_date < '{end}'",
-        "$limit": 5,  # só 5 linhas: ainda estamos testando
-        # Mudamos para ASC (crescente): as 5 PRIMEIRAS do mês. Se o filtro
-        # estiver certo, todas devem ser de 01/11 logo após a meia-noite.
-        "$order": "created_date ASC",
-    }
+    # --- 2. Preparar a pasta do mês (NOVO no bloco 4) ---------------------
+    # Uma pasta por mês: data/raw/nyc311/month=2026-11/
+    # O formato "coluna=valor" no nome da pasta é um padrão de data lakes
+    # chamado "particionamento Hive". DuckDB, Spark, Snowflake e Databricks
+    # entendem e conseguem ler só a partição (o mês) que interessa.
+    month_dir = RAW_DIR / f"month={args.month}"
 
-    # Faz a chamada HTTP GET (o mesmo tipo de pedido que um navegador faz).
-    # timeout=60: se a API não responder em 60 segundos, desiste com erro,
-    # em vez de ficar travado para sempre.
-    response = requests.get(API_URL, params=params, timeout=60)
+    # IDEMPOTÊNCIA: rodar duas vezes deve dar o MESMO resultado.
+    # Se a pasta do mês já existe (de uma execução anterior), apagamos
+    # tudo antes de baixar de novo. Assim nunca sobra página velha
+    # misturada com página nova. É o "DELETE do período antes do INSERT"
+    # que você já faz em cargas.
+    if month_dir.exists():
+        shutil.rmtree(month_dir)
 
-    # Se a API devolveu erro (ex.: 404 não encontrado, 500 erro no servidor),
-    # esta linha interrompe o script e mostra o erro. Sem ela, o script
-    # seguiria em frente com uma resposta inválida, sem você perceber.
-    response.raise_for_status()
+    # Cria a pasta. parents=True cria também as pastas "de cima" que
+    # faltarem (data/, data/raw/, ...), como o "mkdir -p" do Terminal.
+    month_dir.mkdir(parents=True)
 
-    # .json() converte o texto JSON da resposta em objetos Python:
-    # a lista [ ] vira uma "list" e cada registro { } vira um "dict".
-    rows = response.json()
+    # --- 3. Buscar página por página até acabar --------------------------
+    # Três variáveis de controle, criadas numa linha só:
+    #   offset = quantas linhas já pulamos (começa em 0)
+    #   page   = número da página atual (começa em 0)
+    #   total  = quantas linhas recebemos ao todo
+    offset, page, total = 0, 0, 0
 
-    # len() conta quantos itens tem a lista.
-    # O f antes das aspas cria uma "f-string": o que está entre { } é
-    # substituído pelo valor. Ex.: f"{2 + 3}" vira "5".
-    print(f"Recebemos {len(rows)} linhas da API.\n")
+    # "while True" = repetir PARA SEMPRE... até um "break" mandar parar.
+    # É como um LOOP ... EXIT WHEN ... END LOOP do PL/SQL.
+    while True:
+        rows = fetch_page(start, end, offset)
 
-    # "for" percorre a lista, uma linha por vez (como um cursor no PL/SQL).
-    # A cada volta, "row" é um dicionário com os campos de um chamado.
-    for row in rows:
-        # row.get("campo", "-") lê o campo; se ele não existir, usa "-".
-        # Usamos .get porque a API OMITE campos vazios (lembra?).
-        # Com row["campo"] o script quebraria quando o campo faltasse.
-        print(
-            row.get("unique_key", "-"),
-            row.get("created_date", "-"),
-            row.get("borough", "-"),
-            row.get("complaint_type", "-"),
-            sep=" | ",  # separa os valores com " | " na hora de imprimir
-        )
+        # Página vazia: não há mais nada para buscar. Sai do loop.
+        # ("not rows" é verdadeiro quando a lista está vazia.)
+        if not rows:
+            break
+
+        # Salva a página num arquivo (NOVO no bloco 4).
+        # {page:04d} escreve o número com 4 dígitos e zeros à esquerda:
+        # 0 → "0000", 1 → "0001". Assim os arquivos ficam em ordem certa
+        # quando listados (sem isso, "page_10" viria antes de "page_2").
+        page_file = month_dir / f"page_{page:04d}.json"
+        # json.dumps transforma a lista Python de volta em texto JSON,
+        # e write_text grava esse texto no arquivo.
+        page_file.write_text(json.dumps(rows))
+
+        # "+=" soma e guarda: total = total + len(rows).
+        total += len(rows)
+        # {len(rows):,} formata o número com separador de milhar: 50,000.
+        print(f"  página {page}: {len(rows):,} linhas (total {total:,})")
+
+        # Se a página veio MENOR que o tamanho cheio, era a última.
+        # Saímos já, sem gastar mais uma chamada à API só para receber vazio.
+        if len(rows) < PAGE_SIZE:
+            break
+
+        # Prepara a próxima volta: pula mais 50 mil linhas.
+        offset += PAGE_SIZE
+        page += 1
+
+    print(f"Fim: {total:,} linhas no mês {args.month}, salvas em {month_dir}")
 
 
 # -----------------------------------------------------------------------------
