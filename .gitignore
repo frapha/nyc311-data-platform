@@ -8,3 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Local data (downloaded from NYC Open Data, never committed)
+data/
+*.duckdb
+*.duckdb.wal
