@@ -1,7 +1,7 @@
 [project]
 name = "nyc311-data-platform"
 version = "0.1.0"
-description = "Add your description here"
+description = "End-to-end data platform on NYC 311 public data"
 readme = "README.md"
 authors = [
     { name = "Raphael Ferreira", email = "65859893+frapha@users.noreply.github.com" }

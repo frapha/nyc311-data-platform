@@ -11,6 +11,8 @@
 #            página por página.
 #   BLOCO 4: salvar cada página, sem alterar nada, num arquivo JSON em
 #            data/raw/  (a camada "raw": o dado exatamente como veio).
+#   BLOCO 5: juntar as páginas num único arquivo Parquet em data/bronze/,
+#            usando o DuckDB.
 # =============================================================================
 
 
@@ -39,6 +41,10 @@ from datetime import date
 # Com ele, "pasta / 'arquivo.json'" monta o caminho com a barra certa.
 from pathlib import Path
 
+# duckdb: o banco analítico que roda dentro do Python (o mesmo da CLI que
+# você instalou com brew, só que como biblioteca). Instalado com "uv add".
+import duckdb
+
 # requests: a biblioteca que faz chamadas web (o "curl" do Python).
 # Instalamos com "uv add requests".
 import requests
@@ -64,6 +70,9 @@ PAGE_SIZE = 50_000
 # o comando (a raiz do projeto). O .gitignore já impede que "data/" vá
 # para o GitHub.
 RAW_DIR = Path("data/raw/nyc311")
+
+# Pasta da camada BRONZE: o mesmo dado do raw, num formato prático (Parquet).
+BRONZE_DIR = Path("data/bronze/nyc311")
 
 
 # -----------------------------------------------------------------------------
@@ -137,6 +146,59 @@ def fetch_page(start: str, end: str, offset: int) -> list[dict]:
     # a lista [ ] vira uma "list" e cada registro { } vira um "dict".
     # "return" devolve esse resultado para quem chamou a função.
     return response.json()
+
+
+# -----------------------------------------------------------------------------
+# FUNÇÃO to_parquet  (NOVA no bloco 5)
+# Lê TODAS as páginas JSON do mês e grava UM arquivo Parquet.
+#
+# Parquet é um formato COLUNAR e comprimido: guarda os valores de cada coluna
+# juntos (todos os "borough", depois todos os "status"...). Como valores de
+# uma mesma coluna se repetem muito, comprimem muito bem. E uma consulta que
+# usa só 3 colunas lê só essas 3 do disco. É o padrão de data lakes;
+# Snowflake, Databricks, Spark e DuckDB leem Parquet nativamente.
+#
+# Quem faz o trabalho pesado é o DuckDB, com SQL. O Python só monta o comando.
+# -----------------------------------------------------------------------------
+def to_parquet(month: str, month_dir: Path) -> Path:
+    # Garante que a pasta bronze existe. exist_ok=True: se já existir,
+    # tudo bem, não dá erro.
+    BRONZE_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Arquivo de destino: data/bronze/nyc311/nyc311_2026-11.parquet
+    target = BRONZE_DIR / f"nyc311_{month}.parquet"
+
+    # O SQL entre três aspas (""") pode ocupar várias linhas.
+    #
+    # read_json('.../*.json', ...) lê TODOS os arquivos .json da pasta como
+    # se fossem UMA tabela (o * é um curinga: "qualquer nome").
+    #   union_by_name = true → páginas podem ter colunas diferentes (a API
+    #       omite campos vazios); o DuckDB junta pelo NOME da coluna e
+    #       preenche o que faltar com NULL.
+    #   sample_size = -1 → olhar TODAS as linhas para descobrir as colunas e
+    #       os tipos, não só uma amostra. Sem isso, uma coluna rara (que só
+    #       aparece em poucas linhas) poderia ser ignorada.
+    #
+    # COPY (consulta) TO 'arquivo' (FORMAT parquet) grava o resultado da
+    # consulta num arquivo Parquet. Parecido com um "CREATE TABLE AS SELECT",
+    # só que o destino é um arquivo em vez de uma tabela.
+    duckdb.sql(f"""
+        COPY (
+            SELECT *
+            FROM read_json('{month_dir}/*.json',
+                           union_by_name = true,
+                           sample_size = -1)
+        ) TO '{target}' (FORMAT parquet)
+    """)
+
+    # Conferência: contar as linhas do Parquet que acabamos de gravar.
+    # O DuckDB consulta um arquivo Parquet direto, como se fosse uma tabela.
+    # .fetchall() traz o resultado como lista de linhas: [(332613,)].
+    # [0][0] = 1ª linha, 1ª coluna → 332613.
+    rows = duckdb.sql(f"SELECT count(*) FROM '{target}'").fetchall()[0][0]
+    print(f"Parquet: {rows:,} linhas gravadas em {target}")
+
+    return target
 
 
 # -----------------------------------------------------------------------------
@@ -221,7 +283,10 @@ def main() -> None:
         offset += PAGE_SIZE
         page += 1
 
-    print(f"Fim: {total:,} linhas no mês {args.month}, salvas em {month_dir}")
+    print(f"Raw: {total:,} linhas no mês {args.month}, salvas em {month_dir}")
+
+    # --- 4. Converter o raw em Parquet (NOVO no bloco 5) ------------------
+    to_parquet(args.month, month_dir)
 
 
 # -----------------------------------------------------------------------------
