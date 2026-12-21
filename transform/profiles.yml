@@ -1,0 +1,20 @@
+# =============================================================================
+# profiles.yml — a CONEXÃO com o banco (como o tnsnames.ora do Oracle).
+#
+# Pode ir para o GitHub porque o DuckDB é um arquivo local, sem usuário nem
+# senha. Quando entrar o Snowflake, a senha NUNCA fica escrita aqui.
+# =============================================================================
+
+# Mesmo nome que está em "profile:" no dbt_project.yml.
+nyc311:
+  # Ambiente usado por padrão. Mais tarde podemos ter outros (ex.: prod).
+  target: dev
+  outputs:
+    dev:
+      # Tipo de banco. Quem sabe falar com ele é o pacote dbt-duckdb.
+      type: duckdb
+      # O arquivo do banco. ".." = subir uma pasta (de transform/ para a raiz).
+      # O dbt cria o arquivo sozinho; o .gitignore já impede que vá ao GitHub.
+      path: ../data/nyc311.duckdb
+      # Quantos modelos o dbt pode executar ao mesmo tempo.
+      threads: 4

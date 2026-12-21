@@ -1,0 +1,18 @@
+# =============================================================================
+# dbt_project.yml — a "ficha" do projeto dbt.
+# O dbt procura este arquivo para saber que esta pasta é um projeto dele.
+#
+# YAML é um formato de configuração: "chave: valor", com recuo de 2 espaços
+# para indicar o que está dentro do quê.
+# =============================================================================
+
+# Nome do projeto dbt (só minúsculas, números e "_").
+name: nyc311
+version: "1.0.0"
+
+# Qual conexão usar. Aponta para o bloco "nyc311:" do arquivo profiles.yml.
+profile: nyc311
+
+# Pasta onde ficam os modelos. Um MODELO é um arquivo .sql com um SELECT,
+# que o dbt transforma em view ou tabela. (Ainda vazia: próxima sessão.)
+model-paths: ["models"]

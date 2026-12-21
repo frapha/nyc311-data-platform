@@ -13,3 +13,9 @@ wheels/
 data/
 *.duckdb
 *.duckdb.wal
+
+# dbt generated files
+transform/target/
+transform/logs/
+transform/dbt_packages/
+transform/.user.yml
