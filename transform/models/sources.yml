@@ -1,0 +1,27 @@
+# =============================================================================
+# sources.yml — declara a ORIGEM dos dados (no dbt, "source").
+#
+# O que é: uma tabela que o dbt NÃO cria, só lê. Quem criou o bronze foi o
+#          ingest.py; aqui contamos ao dbt onde ele está.
+# Para que serve: os modelos usam o nome da origem, nunca o caminho do arquivo.
+#          Se o bronze mudar de lugar, só este arquivo muda.
+# Parecido com: um SYNONYM no Oracle.
+# =============================================================================
+
+sources:
+  # Nome do grupo de origens.
+  - name: bronze
+    description: Raw NYC 311 data converted to Parquet by the ingestion script.
+    tables:
+      # Nome da tabela dentro do grupo.
+      # Nos modelos, escrevemos: {{ source('bronze', 'service_requests') }}
+      - name: service_requests
+        description: One row per 311 service request, all columns as text.
+        config:
+          meta:
+            # Onde os dados estão de verdade.
+            #   *.parquet      = todos os meses que estiverem na pasta
+            #   union_by_name  = junta os meses pelo NOME da coluna, não pela
+            #                    posição (um mês pode ter colunas a mais)
+            # O caminho parte da pasta transform/, de onde rodamos o dbt.
+            external_location: "read_parquet('../data/bronze/nyc311/*.parquet', union_by_name = true)"
