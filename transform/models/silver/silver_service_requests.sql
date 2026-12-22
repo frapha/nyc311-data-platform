@@ -22,6 +22,15 @@ select
     cast(closed_date as timestamp)                    as closed_at,
     cast(resolution_action_updated_date as timestamp) as resolution_updated_at,
 
+    -- Sinaliza fechamento ANTERIOR à abertura (erro que já vem da origem).
+    -- A linha fica, porque o chamado é real; quem calcula duração filtra por
+    -- esta coluna. O coalesce troca nulo por false: chamado sem data de
+    -- fechamento não é erro.
+    coalesce(
+        cast(closed_date as timestamp) < cast(created_date as timestamp),
+        false
+    ) as has_invalid_closed_at,
+
     -- Quem atende
     agency,
     agency_name,

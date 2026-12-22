@@ -1,0 +1,48 @@
+# =============================================================================
+# silver.yml: documentação e TESTES dos modelos silver.
+#
+# O que é um teste no dbt: uma regra que vira uma consulta. A consulta procura
+#   linhas que QUEBRAM a regra. Achou zero linhas? Passou.
+# Parecido com: as constraints do Oracle (UNIQUE, NOT NULL, CHECK). A diferença
+#   é que a constraint barra a linha na gravação; o teste confere depois.
+# Rodar (de dentro de transform/): uv run dbt test
+# =============================================================================
+
+models:
+  - name: silver_service_requests
+    description: One row per NYC 311 service request, cleaned and typed.
+    columns:
+      - name: unique_key
+        description: Service request identifier (grain of the table).
+        data_tests:
+          - unique      # nunca se repete
+          - not_null    # nunca é nulo (as duas juntas = chave primária)
+
+      - name: created_at
+        description: When the request was opened.
+        data_tests:
+          - not_null
+
+      - name: has_invalid_closed_at
+        description: True when closed_at is earlier than created_at (source issue). Exclude these rows from duration metrics.
+        data_tests:
+          - not_null
+
+      - name: complaint_type
+        description: Complaint category, trimmed and uppercased.
+        data_tests:
+          - not_null
+
+      - name: borough
+        description: NYC borough, or "Unspecified" when unknown.
+        data_tests:
+          # Só aceita os valores desta lista (como um CHECK ... IN no Oracle).
+          - accepted_values:
+              arguments:
+                values:
+                  - BROOKLYN
+                  - QUEENS
+                  - MANHATTAN
+                  - BRONX
+                  - STATEN ISLAND
+                  - Unspecified
