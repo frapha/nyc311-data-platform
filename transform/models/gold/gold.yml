@@ -1,0 +1,58 @@
+# =============================================================================
+# gold.yml: documentação e testes da camada gold.
+#
+# Novidade: o teste "relationships", que é a FOREIGN KEY do dbt. Ele procura
+# chamados da fato cujo órgão ou distrito não existe na dimensão.
+# =============================================================================
+
+models:
+  - name: dim_agency
+    description: One row per city agency.
+    columns:
+      - name: agency
+        description: Agency acronym (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: agency_name
+        description: Most recent full name of the agency.
+        data_tests:
+          - not_null
+
+  - name: dim_borough
+    description: One row per NYC borough, plus "Unspecified".
+    columns:
+      - name: borough
+        description: Borough name as provided by the source (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: county
+        description: County name of the borough. Null when unspecified.
+
+  - name: fct_service_requests
+    description: One row per NYC 311 service request.
+    columns:
+      - name: unique_key
+        description: Service request identifier (primary key).
+        data_tests:
+          - unique
+          - not_null
+      - name: agency
+        description: Foreign key to dim_agency.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_agency')
+                field: agency
+      - name: borough
+        description: Foreign key to dim_borough.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_borough')
+                field: borough
+      - name: resolution_hours
+        description: Hours from opening to closing. Null when still open or when dates are invalid.
