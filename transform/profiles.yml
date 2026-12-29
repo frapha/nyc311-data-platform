@@ -1,13 +1,13 @@
 # =============================================================================
 # profiles.yml — a CONEXÃO com o banco (como o tnsnames.ora do Oracle).
 #
-# Pode ir para o GitHub porque o DuckDB é um arquivo local, sem usuário nem
-# senha. Quando entrar o Snowflake, a senha NUNCA fica escrita aqui.
+# Pode ir para o GitHub porque não tem nenhum segredo: o DuckDB é um arquivo
+# local, e do Snowflake só aparece o CAMINHO da chave, nunca a chave.
 # =============================================================================
 
 # Mesmo nome que está em "profile:" no dbt_project.yml.
 nyc311:
-  # Ambiente usado por padrão. Mais tarde podemos ter outros (ex.: prod).
+  # Ambiente usado por padrão. Para usar outro: dbt build --target snowflake
   target: dev
   outputs:
     dev:
@@ -17,4 +17,22 @@ nyc311:
       # O dbt cria o arquivo sozinho; o .gitignore já impede que vá ao GitHub.
       path: ../data/nyc311.duckdb
       # Quantos modelos o dbt pode executar ao mesmo tempo.
+      threads: 4
+
+    # Mesmo projeto, outro banco. Só é usado com "--target snowflake".
+    snowflake:
+      type: snowflake
+      # Identificador da conta (ORGANIZACAO-CONTA). env_var() lê uma variável
+      # do Terminal, para o endereço da conta não ficar público.
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: frapha
+      # Login por par de chaves. HOME é a sua pasta de usuário (/Users/...).
+      private_key_path: "{{ env_var('HOME') }}/.snowflake/nyc311_key.p8"
+      # A role com o mínimo de permissões (snowflake/04_role.sql).
+      role: nyc311_transformer
+      # O motor que executa (snowflake/01_warehouse.sql).
+      warehouse: nyc311_wh
+      database: nyc311
+      # Schema padrão, para modelos que não dizem em qual ficam.
+      schema: silver
       threads: 4
