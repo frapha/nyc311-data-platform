@@ -7,10 +7,14 @@
 
 # Mesmo nome que está em "profile:" no dbt_project.yml.
 nyc311:
-  # Ambiente usado por padrão. Para usar outro: dbt build --target snowflake
-  target: dev
+  # Nome de cada ambiente = <plataforma>_<ambiente>.
+  # O padrão é o DuckDB: grátis e sem risco.
+  #   dbt build                           -> duckdb_local   (arquivo no Mac)
+  #   dbt build --target snowflake_dev    -> banco nyc311_dev (testes)
+  #   dbt build --target snowflake_prod   -> banco nyc311 (oficial)
+  target: duckdb_local
   outputs:
-    dev:
+    duckdb_local:
       # Tipo de banco. Quem sabe falar com ele é o pacote dbt-duckdb.
       type: duckdb
       # O arquivo do banco. ".." = subir uma pasta (de transform/ para a raiz).
@@ -19,8 +23,7 @@ nyc311:
       # Quantos modelos o dbt pode executar ao mesmo tempo.
       threads: 4
 
-    # Mesmo projeto, outro banco. Só é usado com "--target snowflake".
-    snowflake:
+    snowflake_dev:
       type: snowflake
       # Identificador da conta (ORGANIZACAO-CONTA). env_var() lê uma variável
       # do Terminal, para o endereço da conta não ficar público.
@@ -32,7 +35,20 @@ nyc311:
       role: nyc311_transformer
       # O motor que executa (snowflake/01_warehouse.sql).
       warehouse: nyc311_wh
-      database: nyc311
+      # O clone da prod (snowflake/07_dev_database.sql).
+      database: nyc311_dev
       # Schema padrão, para modelos que não dizem em qual ficam.
+      schema: silver
+      threads: 4
+
+    # Igual ao snowflake_dev; só o banco muda.
+    snowflake_prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: frapha
+      private_key_path: "{{ env_var('HOME') }}/.snowflake/nyc311_key.p8"
+      role: nyc311_transformer
+      warehouse: nyc311_wh
+      database: nyc311
       schema: silver
       threads: 4

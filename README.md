@@ -93,16 +93,20 @@ To browse the documentation and the lineage graph: `uv run dbt docs generate`, t
 
 The same models and tests run on Snowflake without changes. Results match DuckDB.
 
-1. Run the scripts in `snowflake/` in order (01 to 06). They create the warehouse, a credit limit,
-   the database, a least-privilege role, the bronze table and the key-pair login.
+1. Run the scripts in `snowflake/` in order (01 to 07). They create the warehouse, a credit limit,
+   the database, a least-privilege role, the bronze table, the key-pair login and the dev database.
 2. Set your user in `transform/profiles.yml` and your account in the terminal:
    `export SNOWFLAKE_ACCOUNT=<organization>-<account>`
 3. Build:
 
 ```bash
 cd transform
-uv run dbt build --target snowflake
+uv run dbt build --target snowflake_dev    # test in nyc311_dev first
+uv run dbt build --target snowflake_prod   # then update nyc311
 ```
+
+`nyc311_dev` is a zero-copy clone of `nyc311`: full data, extra storage only for what changes.
+Re-running `07_dev_database.sql` refreshes it from production.
 
 ## Findings so far
 
