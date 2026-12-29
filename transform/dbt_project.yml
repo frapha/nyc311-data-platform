@@ -14,5 +14,17 @@ version: "1.0.0"
 profile: nyc311
 
 # Pasta onde ficam os modelos. Um MODELO é um arquivo .sql com um SELECT,
-# que o dbt transforma em view ou tabela. (Ainda vazia: próxima sessão.)
+# que o dbt transforma em view ou tabela.
 model-paths: ["models"]
+
+# Pasta das MACROS, funções reutilizáveis de SQL.
+macro-paths: ["macros"]
+
+# Configuração por pasta: cada camada vai para o schema de mesmo nome.
+# O "+" indica que é uma configuração, e não o nome de uma subpasta.
+models:
+  nyc311:
+    silver:
+      +schema: silver
+    gold:
+      +schema: gold

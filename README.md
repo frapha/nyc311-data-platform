@@ -5,7 +5,7 @@ An end-to-end data platform built on public data: the
 dataset (~330k requests per month), from raw ingestion to analytics.
 
 The project grows week by week. Current status: **ingestion and dbt layers
-(raw → bronze → silver → gold) running locally on DuckDB.**
+(raw → bronze → silver → gold) running on DuckDB (local) and Snowflake (cloud).**
 
 ## Architecture
 
@@ -35,7 +35,7 @@ Design choices:
 - **Natural keys in the gold layer**: agency acronyms and borough names are short, stable and come
   from a single source, so surrogate keys would add cost without benefit (no SCD type 2 here).
 - **Flag, don't drop**: bad records stay in the tables and are marked, so totals always match the source.
-- **Portable SQL**: date math uses dbt's cross-database macros, to run the same models on Snowflake later.
+- **Portable SQL**: date math uses dbt's cross-database macros, so the same models run on DuckDB and Snowflake.
 
 ## Tech stack
 
@@ -45,6 +45,7 @@ Design choices:
 | requests | API ingestion |
 | DuckDB | Local analytical engine, JSON → Parquet |
 | dbt Core | Transformations, data tests, documentation and lineage |
+| Snowflake | Cloud data warehouse, second target for the same dbt models |
 
 ## How to run
 
@@ -69,8 +70,8 @@ Example, median time to close a heating complaint by borough:
 
 ```sql
 SELECT b.borough, count(*) AS requests, round(median(f.resolution_hours), 1) AS median_hours
-FROM fct_service_requests f
-JOIN dim_borough b ON b.borough = f.borough
+FROM gold.fct_service_requests f
+JOIN gold.dim_borough b ON b.borough = f.borough
 WHERE f.complaint_type = 'HEAT/HOT WATER'
 GROUP BY ALL
 ORDER BY requests DESC;
@@ -88,6 +89,21 @@ ORDER BY requests DESC;
 
 To browse the documentation and the lineage graph: `uv run dbt docs generate`, then `uv run dbt docs serve`.
 
+### Running on Snowflake (optional)
+
+The same models and tests run on Snowflake without changes. Results match DuckDB.
+
+1. Run the scripts in `snowflake/` in order (01 to 06). They create the warehouse, a credit limit,
+   the database, a least-privilege role, the bronze table and the key-pair login.
+2. Set your user in `transform/profiles.yml` and your account in the terminal:
+   `export SNOWFLAKE_ACCOUNT=<organization>-<account>`
+3. Build:
+
+```bash
+cd transform
+uv run dbt build --target snowflake
+```
+
 ## Findings so far
 
 - **Data quality issue**: the same complaint type arrives with different casing
@@ -103,7 +119,7 @@ To browse the documentation and the lineage graph: `uv run dbt docs generate`, t
 
 - [x] Ingestion: API → raw JSON → bronze Parquet
 - [x] dbt models (silver/gold) with data tests
-- [ ] Snowflake as the cloud warehouse
+- [x] Snowflake as the cloud warehouse
 - [ ] Orchestration with Airflow
 - [ ] CI with GitHub Actions
 - [ ] Governance, AI layer (RAG, agents, MCP), lakehouse with Databricks and Terraform
