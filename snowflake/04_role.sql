@@ -1,35 +1,48 @@
 -- =============================================================================
--- 04_role.sql: a role que o dbt usa, só com as permissões necessárias.
+-- 04_role.sql: as roles do dbt, uma por AMBIENTE, com o mínimo de permissões.
 --
--- Bronze: só leitura. Silver e gold: cria tabelas e views.
+--   nyc311_transformer_prod = escreve só no banco nyc311      (oficial)
+--   nyc311_transformer_dev  = escreve só no banco nyc311_dev  (testes)
+--
+-- Quem usa: pessoas recebem a de dev; a de prod é do usuário de serviço
+-- (08_service_user.sql). As permissões da role de dev ficam no 07, porque
+-- precisam ser refeitas a cada clone.
+--
 -- Trocar "frapha" pelo seu usuário do Snowflake.
+--
+-- Migração feita uma vez, quando havia uma role só para tudo:
+--   alter role nyc311_transformer rename to nyc311_transformer_prod;
+--   revoke role nyc311_transformer_prod from user frapha;
 -- =============================================================================
 
 use role securityadmin;
 
-create role if not exists nyc311_transformer
-    comment = 'Usada pelo dbt: lê bronze, escreve silver e gold';
+create role if not exists nyc311_transformer_prod
+    comment = 'dbt em produção: lê bronze, escreve silver e gold do nyc311';
+create role if not exists nyc311_transformer_dev
+    comment = 'dbt em desenvolvimento: só enxerga o nyc311_dev';
 
--- Quem recebe a role
-grant role nyc311_transformer to role sysadmin;
-grant role nyc311_transformer to user frapha;
+-- O SYSADMIN herda as duas, para administrar o que elas criarem.
+grant role nyc311_transformer_prod to role sysadmin;
+grant role nyc311_transformer_dev  to role sysadmin;
 
--- Usar o warehouse, entrar no banco e nos schemas
-grant usage on warehouse nyc311_wh to role nyc311_transformer;
-grant usage on database nyc311 to role nyc311_transformer;
-grant usage on all schemas in database nyc311 to role nyc311_transformer;
+-- A pessoa recebe só a de dev.
+grant role nyc311_transformer_dev to user frapha;
+
+-- As duas usam o mesmo warehouse.
+grant usage on warehouse nyc311_wh to role nyc311_transformer_prod;
+grant usage on warehouse nyc311_wh to role nyc311_transformer_dev;
+
+-- Daqui para baixo, só prod: entrar no banco e nos schemas.
+grant usage on database nyc311 to role nyc311_transformer_prod;
+grant usage on all schemas in database nyc311 to role nyc311_transformer_prod;
 
 -- Bronze: só leitura, inclusive das tabelas que ainda serão criadas
-grant select on all tables in schema nyc311.bronze to role nyc311_transformer;
-grant select on future tables in schema nyc311.bronze to role nyc311_transformer;
+grant select on all tables in schema nyc311.bronze to role nyc311_transformer_prod;
+grant select on future tables in schema nyc311.bronze to role nyc311_transformer_prod;
 
 -- Silver e gold: pode criar
-grant create table, create view on schema nyc311.silver to role nyc311_transformer;
-grant create table, create view on schema nyc311.gold to role nyc311_transformer;
+grant create table, create view on schema nyc311.silver to role nyc311_transformer_prod;
+grant create table, create view on schema nyc311.gold to role nyc311_transformer_prod;
 
-show grants to role nyc311_transformer;
-
--- Teste do bloqueio (o último comando deve dar "Insufficient privileges"):
---   use role nyc311_transformer;
---   use secondary roles none;
---   create table nyc311.bronze.teste (id int);
+show grants to role nyc311_transformer_prod;

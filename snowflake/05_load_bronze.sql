@@ -4,7 +4,7 @@
 -- Caminho do dado:
 --   Parquet no Mac -> stage (área de recebimento) -> COPY INTO -> tabela
 --
--- Roda como SYSADMIN porque a role do dbt (nyc311_transformer) só lê o bronze.
+-- Roda como SYSADMIN porque as roles do dbt (nyc311_transformer_*) só leem o bronze.
 -- =============================================================================
 
 use role sysadmin;

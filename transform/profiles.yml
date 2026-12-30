@@ -28,11 +28,12 @@ nyc311:
       # Identificador da conta (ORGANIZACAO-CONTA). env_var() lê uma variável
       # do Terminal, para o endereço da conta não ficar público.
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      # Dev é da PESSOA: cada desenvolvedor entra com o próprio usuário.
       user: frapha
       # Login por par de chaves. HOME é a sua pasta de usuário (/Users/...).
       private_key_path: "{{ env_var('HOME') }}/.snowflake/nyc311_key.p8"
-      # A role com o mínimo de permissões (snowflake/04_role.sql).
-      role: nyc311_transformer
+      # Só enxerga o nyc311_dev (snowflake/04_role.sql e 07_dev_database.sql).
+      role: nyc311_transformer_dev
       # O motor que executa (snowflake/01_warehouse.sql).
       warehouse: nyc311_wh
       # O clone da prod (snowflake/07_dev_database.sql).
@@ -41,13 +42,15 @@ nyc311:
       schema: silver
       threads: 4
 
-    # Igual ao snowflake_dev; só o banco muda.
+    # Prod é do SISTEMA: muda o usuário, a chave, a role e o banco.
     snowflake_prod:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
-      user: frapha
-      private_key_path: "{{ env_var('HOME') }}/.snowflake/nyc311_key.p8"
-      role: nyc311_transformer
+      # Usuário de serviço, sem senha (snowflake/08_service_user.sql).
+      user: nyc311_dbt_prod
+      private_key_path: "{{ env_var('HOME') }}/.snowflake/nyc311_dbt_prod_key.p8"
+      # Só escreve no banco nyc311.
+      role: nyc311_transformer_prod
       warehouse: nyc311_wh
       database: nyc311
       schema: silver
