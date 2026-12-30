@@ -34,8 +34,8 @@ nyc311:
       private_key_path: "{{ env_var('HOME') }}/.snowflake/nyc311_key.p8"
       # Só enxerga o nyc311_dev (snowflake/04_role.sql e 07_dev_database.sql).
       role: nyc311_transformer_dev
-      # O motor que executa (snowflake/01_warehouse.sql).
-      warehouse: nyc311_wh
+      # A máquina de dev, com limite de gasto próprio (snowflake/12_dev_warehouse.sql).
+      warehouse: nyc311_dev_wh
       # O clone da prod (snowflake/07_dev_database.sql).
       database: nyc311_dev
       # Schema padrão, para modelos que não dizem em qual ficam.
@@ -51,6 +51,7 @@ nyc311:
       private_key_path: "{{ env_var('HOME') }}/.snowflake/nyc311_dbt_prod_key.p8"
       # Só escreve no banco nyc311.
       role: nyc311_transformer_prod
+      # A máquina de produção (snowflake/01_warehouse.sql).
       warehouse: nyc311_wh
       database: nyc311
       schema: silver

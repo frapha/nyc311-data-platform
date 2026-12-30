@@ -123,6 +123,16 @@ Access controls for the service user:
 - **Network policy** (`10_network_policy.sql`): the key only works from allowed IP addresses.
 - **Audit** (`11_audit.sql`): login attempts, and which user read each table.
 
+Cost controls:
+
+- **One warehouse per environment** (`12_dev_warehouse.sql`): dev has its own monthly credit cap and a
+  10-minute query timeout, so a bad query cannot slow down or outspend production.
+- **Spend by warehouse and user** (`13_cost_monitoring.sql`), including idle time. It exposed an unused
+  default warehouse that waited 5 minutes before suspending.
+- **Tune before scaling**: a pair-matching query took 18 s on X-Small. A Medium warehouse was 1.8x
+  faster but 2.2x more expensive. Replacing the self-join with a window function made it 16x faster
+  and cheaper on X-Small, with the same result.
+
 ## Findings so far
 
 - **Data quality issue**: the same complaint type arrives with different casing

@@ -29,9 +29,8 @@ grant role nyc311_transformer_dev  to role sysadmin;
 -- A pessoa recebe só a de dev.
 grant role nyc311_transformer_dev to user frapha;
 
--- As duas usam o mesmo warehouse.
+-- Só prod usa este warehouse. O de dev é criado no 12_dev_warehouse.sql.
 grant usage on warehouse nyc311_wh to role nyc311_transformer_prod;
-grant usage on warehouse nyc311_wh to role nyc311_transformer_dev;
 
 -- Daqui para baixo, só prod: entrar no banco e nos schemas.
 grant usage on database nyc311 to role nyc311_transformer_prod;
