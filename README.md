@@ -116,6 +116,13 @@ Each environment has its own identity, so a wrong `--target` cannot mix them:
 | `snowflake_dev` | the developer | `nyc311_transformer_dev` | `nyc311_dev` only |
 | `snowflake_prod` | `nyc311_dbt_prod` (service user, key-pair only) | `nyc311_transformer_prod` | `nyc311` only |
 
+Access controls for the service user:
+
+- **Key rotation without downtime** (`09_key_rotation.sql`): old and new keys overlap until the new
+  one is tested, then the old one is removed.
+- **Network policy** (`10_network_policy.sql`): the key only works from allowed IP addresses.
+- **Audit** (`11_audit.sql`): login attempts, and which user read each table.
+
 ## Findings so far
 
 - **Data quality issue**: the same complaint type arrives with different casing
