@@ -15,10 +15,30 @@ use role sysadmin;
 
 create or replace database nyc311_dev clone nyc311;
 
--- O clone traz as permissões dos schemas e das tabelas, inclusive a posse
--- (ownership). A do BANCO não vem: sem ela, o dbt não entra.
-grant usage on database nyc311_dev to role nyc311_transformer;
-
--- Garante a leitura de tabelas que ainda serão criadas no bronze do dev.
+-- O clone traz as tabelas ainda com a role de PROD como dona. Aqui o dev
+-- passa inteiro para a role de DEV.
 use role securityadmin;
-grant select on future tables in schema nyc311_dev.bronze to role nyc311_transformer;
+
+-- Entrar no banco e nos schemas
+grant usage on database nyc311_dev to role nyc311_transformer_dev;
+grant usage on all schemas in database nyc311_dev to role nyc311_transformer_dev;
+
+-- Bronze: só leitura
+grant select on all tables in schema nyc311_dev.bronze to role nyc311_transformer_dev;
+grant select on future tables in schema nyc311_dev.bronze to role nyc311_transformer_dev;
+
+-- Silver e gold: pode criar
+grant create table, create view on schema nyc311_dev.silver to role nyc311_transformer_dev;
+grant create table, create view on schema nyc311_dev.gold to role nyc311_transformer_dev;
+
+-- Troca a dona das tabelas clonadas. Sem isto, o dbt não consegue recriá-las.
+-- "revoke current grants" tira as permissões antigas junto.
+grant ownership on all tables in schema nyc311_dev.silver
+    to role nyc311_transformer_dev revoke current grants;
+grant ownership on all tables in schema nyc311_dev.gold
+    to role nyc311_transformer_dev revoke current grants;
+
+-- Teste do bloqueio (o último comando deve dar erro de permissão):
+--   use role nyc311_transformer_dev;
+--   use secondary roles none;
+--   create table nyc311.gold.teste (id int);
