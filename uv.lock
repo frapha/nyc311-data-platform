@@ -902,6 +902,7 @@ dependencies = [
     { name = "dbt-snowflake" },
     { name = "duckdb" },
     { name = "requests" },
+    { name = "snowflake-connector-python" },
 ]
 
 [package.metadata]
@@ -911,6 +912,7 @@ requires-dist = [
     { name = "dbt-snowflake", specifier = ">=1.12.6" },
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "requests", specifier = ">=2.34.2" },
+    { name = "snowflake-connector-python", specifier = ">=5.4.0" },
 ]
 
 [[package]]
