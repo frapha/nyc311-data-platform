@@ -123,6 +123,20 @@ Access controls for the service user:
 - **Network policy** (`10_network_policy.sql`): the key only works from allowed IP addresses.
 - **Audit** (`11_audit.sql`): login attempts, and which user read each table.
 
+Loading the bronze table:
+
+```bash
+uv run python -m nyc311_data_platform.load_snowflake --month 2026-11
+```
+
+- **Separate load identity** (`16_load_user.sql`): `nyc311_load_prod` can only upload files and insert
+  into bronze. It cannot read gold or delete anything, and dbt cannot write to bronze.
+- **One folder per month** in the stage, and a row count check against the source file after each load.
+- **Safe to re-run**: files already loaded are skipped.
+- **Lineage columns** (`17_load_tracking.sql`): `_source_file` and `_loaded_at` on every row. A bronze
+  table first loaded by hand with `05_load_bronze.sql` must be emptied before switching to this script.
+- **Known limit**: if the city changes a month that is already loaded, the new version is not merged yet.
+
 Cost controls:
 
 - **One warehouse per environment** (`12_dev_warehouse.sql`): dev has its own monthly credit cap and a
