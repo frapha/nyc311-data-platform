@@ -133,6 +133,15 @@ Cost controls:
   faster but 2.2x more expensive. Replacing the self-join with a window function made it 16x faster
   and cheaper on X-Small, with the same result.
 
+Recovery (`14_recovery.sql`, tested in dev):
+
+- **Dropped table**: restored with `UNDROP`.
+- **Rows deleted by mistake**: restored with Time Travel and checked with a full-table hash.
+- **Retention by rebuild cost**: bronze is permanent with 7 days of Time Travel. Silver and gold are
+  transient, because dbt rebuilds them in seconds.
+
+`15_performance_options.sql` explains why clustering is not worth paying for at this size.
+
 ## Findings so far
 
 - **Data quality issue**: the same complaint type arrives with different casing
